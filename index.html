@@ -1,0 +1,640 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Perception Scanner</title>
+
+  <style>
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: #050505;
+      color: white;
+      font-family: "Courier New", monospace;
+      overflow: hidden;
+    }
+
+    video {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      object-fit: cover;
+      filter: grayscale(1) contrast(1.18) brightness(0.85);
+      opacity: 0.82;
+    }
+
+    .hud {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background:
+        radial-gradient(circle at center, rgba(255,255,255,0.08), rgba(0,0,0,0.48) 75%),
+        linear-gradient(rgba(255,255,255,0.025) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,0.025) 1px, transparent 1px);
+      background-size: auto, 28px 28px, 28px 28px;
+    }
+
+    .frame {
+      position: fixed;
+      inset: 14px 12px 18px 12px;
+      border: 1.5px solid rgba(255,255,255,0.82);
+      border-radius: 14px;
+      box-shadow: 0 0 12px rgba(255,255,255,0.28), inset 0 0 18px rgba(255,255,255,0.1);
+    }
+
+    .corner-cut {
+      position: fixed;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 120px;
+      height: 28px;
+      border-bottom: 1.5px solid rgba(255,255,255,0.82);
+      clip-path: polygon(18% 0, 82% 0, 100% 45%, 82% 100%, 18% 100%, 0 45%);
+    }
+
+    .top-left {
+      position: fixed;
+      top: 58px;
+      left: 28px;
+      border: 1px solid rgba(255,255,255,0.65);
+      padding: 7px 10px;
+      font-size: 11px;
+      letter-spacing: 1px;
+      background: rgba(0,0,0,0.25);
+    }
+
+    .top-right {
+      position: fixed;
+      top: 54px;
+      right: 28px;
+      font-size: 10px;
+      line-height: 1.6;
+      letter-spacing: 0.7px;
+      text-align: left;
+    }
+
+    .signal-blocks span {
+      display: inline-block;
+      width: 5px;
+      height: 8px;
+      margin-left: 2px;
+      background: rgba(255,255,255,0.9);
+    }
+
+    .signal-blocks span:nth-last-child(-n+2) {
+      background: transparent;
+      border: 1px solid rgba(255,255,255,0.75);
+    }
+
+    .scan-zone {
+      position: fixed;
+      top: 34%;
+      left: 50%;
+      width: 66vw;
+      height: 66vw;
+      max-width: 285px;
+      max-height: 285px;
+      transform: translate(-50%, -50%);
+    }
+
+    .scan-label {
+      position: absolute;
+      top: -34px;
+      left: 50%;
+      transform: translateX(-50%);
+      font-size: 11px;
+      letter-spacing: 1px;
+    }
+
+    .target-square {
+      position: absolute;
+      inset: 20%;
+      border: 1px solid rgba(255,255,255,0.35);
+    }
+
+    .target-square::before,
+    .target-square::after {
+      content: "";
+      position: absolute;
+      inset: -32%;
+      border-radius: 50%;
+      border: 2px solid transparent;
+      border-left-color: rgba(255,255,255,0.78);
+      border-right-color: rgba(255,255,255,0.78);
+      opacity: 0.85;
+    }
+
+    .target-square::after {
+      inset: -46%;
+      border-left-style: dotted;
+      border-right-style: dotted;
+      opacity: 0.45;
+    }
+
+    .crosshair {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 36px;
+      height: 36px;
+      transform: translate(-50%, -50%);
+    }
+
+    .crosshair::before,
+    .crosshair::after {
+      content: "";
+      position: absolute;
+      background: rgba(255,255,255,0.9);
+      box-shadow: 0 0 8px rgba(255,255,255,0.45);
+    }
+
+    .crosshair::before {
+      width: 36px;
+      height: 2px;
+      top: 17px;
+    }
+
+    .crosshair::after {
+      width: 2px;
+      height: 36px;
+      left: 17px;
+    }
+
+    .scan-line {
+      position: absolute;
+      left: 15%;
+      right: 15%;
+      top: 50%;
+      height: 2px;
+      background: rgba(255,255,255,0.85);
+      box-shadow: 0 0 14px rgba(255,255,255,0.8);
+      animation: scanMove 2.4s infinite ease-in-out;
+    }
+
+    @keyframes scanMove {
+      0% { transform: translateY(-76px); opacity: 0.1; }
+      50% { opacity: 1; }
+      100% { transform: translateY(76px); opacity: 0.1; }
+    }
+
+    .corner {
+      position: absolute;
+      width: 34px;
+      height: 34px;
+      border-color: rgba(255,255,255,0.95);
+      box-shadow: 0 0 8px rgba(255,255,255,0.3);
+    }
+
+    .tl { top: 18%; left: 18%; border-top: 4px solid; border-left: 4px solid; }
+    .tr { top: 18%; right: 18%; border-top: 4px solid; border-right: 4px solid; }
+    .bl { bottom: 18%; left: 18%; border-bottom: 4px solid; border-left: 4px solid; }
+    .br { bottom: 18%; right: 18%; border-bottom: 4px solid; border-right: 4px solid; }
+
+    .left-scale {
+      position: fixed;
+      left: 24px;
+      top: 24%;
+      height: 180px;
+      width: 42px;
+      border-left: 1px solid rgba(255,255,255,0.55);
+      background: repeating-linear-gradient(to bottom, transparent 0 12px, rgba(255,255,255,0.55) 12px 13px);
+      font-size: 9px;
+      color: rgba(255,255,255,0.7);
+    }
+
+    .left-scale div { position: absolute; left: 14px; }
+    .p100 { top: 0; }
+    .p75 { top: 45px; }
+    .p50 { top: 90px; }
+    .p25 { top: 135px; }
+    .p0 { top: 170px; }
+
+    .progress-area {
+      position: fixed;
+      left: 24px;
+      right: 24px;
+      bottom: 305px;
+      height: 54px;
+      border: 1px solid rgba(255,255,255,0.8);
+      background: rgba(0,0,0,0.38);
+      clip-path: polygon(0 0, 26% 0, 31% 22%, 74% 22%, 79% 0, 100% 0, 100% 100%, 0 100%);
+    }
+
+    .progress-title {
+      position: absolute;
+      left: 16px;
+      top: 12px;
+      font-size: 13px;
+      letter-spacing: 3px;
+    }
+
+    .progress-percent {
+      position: absolute;
+      right: 14px;
+      top: 5px;
+      font-size: 31px;
+      font-weight: bold;
+    }
+
+    .progress-wrap {
+      position: absolute;
+      left: 16px;
+      right: 86px;
+      bottom: 10px;
+      height: 9px;
+      border: 1px solid rgba(255,255,255,0.45);
+      background: rgba(255,255,255,0.05);
+      overflow: hidden;
+    }
+
+    .progress-bar {
+      width: 0%;
+      height: 100%;
+      background: repeating-linear-gradient(110deg, rgba(255,255,255,0.95) 0 6px, transparent 6px 11px);
+      filter: drop-shadow(0 0 5px rgba(255,255,255,0.75));
+    }
+
+    .data-pad {
+      position: fixed;
+      left: 24px;
+      right: 24px;
+      bottom: 135px;
+      height: 158px;
+      border: 1px solid rgba(255,255,255,0.75);
+      background:
+        linear-gradient(90deg, rgba(255,255,255,0.06) 1px, transparent 1px),
+        linear-gradient(rgba(255,255,255,0.06) 1px, transparent 1px),
+        rgba(0,0,0,0.6);
+      background-size: 22px 22px;
+      box-shadow: 0 0 16px rgba(255,255,255,0.2), inset 0 0 24px rgba(255,255,255,0.08);
+      overflow: hidden;
+    }
+
+    .data-pad::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(120deg, transparent 0%, rgba(255,255,255,0.08) 45%, rgba(255,255,255,0.2) 50%, rgba(255,255,255,0.08) 55%, transparent 100%);
+      transform: translateX(-120%);
+      animation: dataSweep 4s infinite;
+    }
+
+    @keyframes dataSweep {
+      0% { transform: translateX(-120%); }
+      45% { transform: translateX(120%); }
+      100% { transform: translateX(120%); }
+    }
+
+    .wireframe {
+      position: absolute;
+      left: 12px;
+      top: 34px;
+      width: 94px;
+      height: 88px;
+      border: 1px solid rgba(255,255,255,0.45);
+      background:
+        radial-gradient(circle at center, rgba(255,255,255,0.35), transparent 45%),
+        repeating-radial-gradient(circle at center, rgba(255,255,255,0.22) 0 1px, transparent 1px 6px);
+      clip-path: polygon(48% 0, 75% 14%, 100% 44%, 86% 74%, 54% 100%, 20% 85%, 0 52%, 18% 18%);
+      animation: pulse 2s infinite ease-in-out;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 0.55; transform: scale(0.96); }
+      50% { opacity: 1; transform: scale(1.02); }
+    }
+
+    .analysis {
+      position: absolute;
+      left: 120px;
+      right: 10px;
+      top: 18px;
+      font-size: 8.5px;
+      line-height: 1.75;
+      letter-spacing: 1px;
+    }
+
+    .analysis h3 {
+      margin: 0 0 8px 0;
+      font-size: 11px;
+      font-weight: normal;
+      letter-spacing: 2px;
+      border-bottom: 1px solid rgba(255,255,255,0.55);
+      padding-bottom: 6px;
+    }
+
+    .rating {
+      float: right;
+      letter-spacing: 1px;
+    }
+
+    .output-panel {
+      position: fixed;
+      left: 24px;
+      right: 24px;
+      bottom: 72px;
+      height: 55px;
+      display: grid;
+      grid-template-columns: 1.35fr 0.9fr;
+      border: 1px solid rgba(255,255,255,0.75);
+      background: rgba(0,0,0,0.64);
+      box-shadow: inset 0 0 18px rgba(255,255,255,0.06);
+    }
+
+    .classification {
+      padding: 9px 11px;
+      border-right: 1px solid rgba(255,255,255,0.55);
+      font-size: 8.5px;
+      white-space: pre-line;
+      letter-spacing: 1px;
+      line-height: 1.35;
+      overflow: hidden;
+    }
+
+    .classification-title {
+      font-size: 9.5px;
+      letter-spacing: 2px;
+      margin-bottom: 4px;
+    }
+
+    .metadata {
+      padding: 9px 8px;
+      font-size: 7.5px;
+      line-height: 1.35;
+      letter-spacing: 0.8px;
+      white-space: pre-line;
+      overflow: hidden;
+    }
+
+    .nav {
+      position: fixed;
+      left: 28px;
+      right: 28px;
+      bottom: 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 7.5px;
+      letter-spacing: 1px;
+    }
+
+    .nav-item { text-align: center; opacity: 0.82; }
+
+    .nav-item.active {
+      border: 1.5px solid rgba(255,255,255,0.85);
+      padding: 6px 12px;
+      border-radius: 8px;
+      box-shadow: 0 0 10px rgba(255,255,255,0.35);
+      opacity: 1;
+    }
+
+    .icon {
+      font-size: 16px;
+      margin-bottom: 2px;
+    }
+  </style>
+</head>
+
+<body>
+
+<video id="video" autoplay playsinline muted></video>
+
+<div class="hud">
+  <div class="frame"></div>
+  <div class="corner-cut"></div>
+
+  <div class="top-left">SYS. VER. 2.4.1</div>
+
+  <div class="top-right">
+    LINK: ENCRYPTED 🔒<br>
+    SIGNAL <span class="signal-blocks">
+      <span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+    </span>
+  </div>
+
+  <div class="left-scale">
+    <div class="p100">100</div>
+    <div class="p75">75</div>
+    <div class="p50">50</div>
+    <div class="p25">25</div>
+    <div class="p0">0</div>
+  </div>
+
+  <div class="scan-zone">
+    <div class="scan-label">SCAN AREA ▼</div>
+    <div class="target-square"></div>
+    <div class="crosshair"></div>
+    <div class="scan-line"></div>
+    <div class="corner tl"></div>
+    <div class="corner tr"></div>
+    <div class="corner bl"></div>
+    <div class="corner br"></div>
+  </div>
+
+  <div class="progress-area">
+    <div class="progress-title">SCANNING...</div>
+    <div class="progress-percent" id="progressPercent">--%</div>
+    <div class="progress-wrap">
+      <div class="progress-bar" id="progressBar"></div>
+    </div>
+  </div>
+
+  <div class="data-pad">
+    <div class="wireframe"></div>
+    <div class="analysis">
+      <h3>ANALYSING VISUAL DATA</h3>
+      PATTERN RECOGNITION <span class="rating">■■■□□</span><br>
+      STRUCTURAL MAP <span class="rating">■■■■□</span><br>
+      COMPOSITION <span class="rating">■■■□□</span><br>
+      SIMILARITY MATCH <span class="rating">■■□□□</span><br>
+      CONFIDENCE LEVEL <span class="rating" id="miniConfidence">--%</span>
+    </div>
+  </div>
+
+  <div class="output-panel">
+    <div class="classification">
+      <div class="classification-title">OBJECT CLASSIFICATION</div>
+      <div id="output">INITIALISING VISUAL SYSTEM...</div>
+    </div>
+    <div class="metadata" id="metadata">
+ID: --------
+TYPE: -------
+STATUS: -------
+CONFIDENCE: --%
+    </div>
+  </div>
+
+  <div class="nav">
+    <div class="nav-item"><div class="icon">▣</div>DATABASE</div>
+    <div class="nav-item active"><div class="icon">⌗</div>SCAN</div>
+    <div class="nav-item"><div class="icon">◷</div>HISTORY</div>
+    <div class="nav-item"><div class="icon">⚙</div>SETTINGS</div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+
+<script>
+const video = document.getElementById("video");
+const output = document.getElementById("output");
+const metadata = document.getElementById("metadata");
+const progressBar = document.getElementById("progressBar");
+const progressPercent = document.getElementById("progressPercent");
+const miniConfidence = document.getElementById("miniConfidence");
+
+const database = {
+  "mirror_01": {
+    id: "MIR-01",
+    type: "REFLECTIVE",
+    status: "DISTORTED",
+    result: "SUBJECT: SELF IMAGE\nINTERPRETATION: IDENTITY INSTABILITY"
+  },
+  "chair_01": {
+    id: "CHR-01",
+    type: "DOMESTIC",
+    status: "COMPLIANT",
+    result: "OBJECT: SEATING UNIT\nINTERPRETATION: PASSIVE SUBMISSION"
+  },
+  "person_01": {
+    id: "HUM-01",
+    type: "HUMAN",
+    status: "UNSTABLE",
+    result: "ENTITY: HUMAN\nINTERPRETATION: SOCIAL VARIABLE"
+  },
+  "door_01": {
+    id: "DR-01",
+    type: "ACCESS",
+    status: "CONTROLLED",
+    result: "OBJECT: THRESHOLD\nINTERPRETATION: PERMISSION BARRIER"
+  }
+};
+
+const canvas = document.createElement("canvas");
+const ctx = canvas.getContext("2d", { willReadFrequently: true });
+
+let lastValue = null;
+let stableCount = 0;
+let isProcessing = false;
+let lastTriggered = null;
+
+navigator.mediaDevices.getUserMedia({
+  video: {
+    facingMode: "environment",
+    width: { ideal: 1280 },
+    height: { ideal: 720 }
+  }
+})
+.then(stream => {
+  video.srcObject = stream;
+  video.onloadedmetadata = () => {
+    video.play();
+    output.innerText = "VISUAL SYSTEM ONLINE\nAWAITING TARGET";
+    scan();
+  };
+})
+.catch(err => {
+  output.innerText = "CAMERA ERROR:\n" + err.message;
+});
+
+function randomConfidence() {
+  return Math.floor(88 + Math.random() * 10);
+}
+
+function startProcessing(value) {
+  if (isProcessing || value === lastTriggered) return;
+
+  isProcessing = true;
+  lastTriggered = value;
+
+  output.innerText = "VISUAL INPUT ACQUIRED\nINTERPRETATION IN PROGRESS";
+  metadata.innerText = "ID: --------\nTYPE: ANALYSING\nSTATUS: ACTIVE\nCONFIDENCE: --%";
+  progressBar.style.width = "0%";
+  progressPercent.innerText = "0%";
+  miniConfidence.innerText = "--%";
+
+  let progress = 0;
+
+  const loading = setInterval(() => {
+    progress += Math.floor(5 + Math.random() * 9);
+
+    if (progress >= 100) {
+      progress = 100;
+      clearInterval(loading);
+      setTimeout(() => showResult(value), 350);
+    }
+
+    progressBar.style.width = progress + "%";
+    progressPercent.innerText = progress + "%";
+  }, 120);
+}
+
+function showResult(value) {
+  const entry = database[value];
+  const confidence = randomConfidence();
+
+  if (entry) {
+    output.innerText = entry.result;
+    metadata.innerText =
+      "ID: " + entry.id + "\n" +
+      "TYPE: " + entry.type + "\n" +
+      "STATUS: " + entry.status + "\n" +
+      "CONFIDENCE: " + confidence + "%";
+
+    miniConfidence.innerText = confidence + "%";
+  } else {
+    output.innerText = "UNREGISTERED INPUT\nINTERPRETATION: OUTSIDE SYSTEM";
+    metadata.innerText =
+      "ID: UNKNOWN\nTYPE: UNREGISTERED\nSTATUS: FAILED\nCONFIDENCE: 12%";
+    miniConfidence.innerText = "12%";
+  }
+
+  setTimeout(() => {
+    isProcessing = false;
+  }, 1500);
+}
+
+function scan() {
+  if (video.readyState === video.HAVE_ENOUGH_DATA && !isProcessing) {
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+
+    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+
+    const code = jsQR(imageData.data, canvas.width, canvas.height, {
+      inversionAttempts: "dontInvert"
+    });
+
+    if (code) {
+      const value = code.data.trim();
+
+      if (value === lastValue) {
+        stableCount++;
+      } else {
+        stableCount = 0;
+        lastValue = value;
+      }
+
+      if (stableCount > 5) {
+        startProcessing(value);
+      }
+    } else {
+      stableCount = 0;
+      lastValue = null;
+
+      if (!lastTriggered) {
+        output.innerText = "VISUAL SYSTEM ONLINE\nAWAITING TARGET";
+      }
+    }
+  }
+
+  requestAnimationFrame(scan);
+}
+</script>
+
+</body>
+</html>
